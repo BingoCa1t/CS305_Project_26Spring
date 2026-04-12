@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>云端穿梭 - 智能航班预订系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <style>
+        body { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); min-height: 100vh; }
+        .glass-panel { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(12px); border-radius: 1rem; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+    </style>
+</head>
+<body class="p-6 font-sans text-gray-800">
+
+<div id="app" class="max-w-6xl mx-auto">
+    {% raw %}
+    
+    <header class="flex justify-between items-center mb-8 glass-panel p-4 px-8">
+        <h1 class="text-2xl font-bold text-blue-600 flex items-center">
+            <svg class="w-8 h-8 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+            云端穿梭 AirTicket
+        </h1>
+        <div v-if="!isLoggedIn">
+            <input v-model="loginUser" type="text" placeholder="输入用户名 (如 user_1)" class="border p-2 rounded-lg mr-2">
+            <button @click="login" class="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition">登录</button>
+        </div>
+        <div v-else class="flex items-center space-x-4">
+            <span class="font-semibold text-gray-700">欢迎, {{ loginUser }}</span>
+            <button @click="currentTab = 'search'" :class="{'text-blue-600': currentTab==='search'}" class="font-medium hover:text-blue-600">查机票</button>
+            <button @click="loadOrders" :class="{'text-blue-600': currentTab==='orders'}" class="font-medium hover:text-blue-600">我的订单</button>
+            <button @click="logout" class="text-red-500 hover:text-red-700 font-medium">退出</button>
+        </div>
+    </header>
+
+    <div v-show="currentTab === 'search'">
+        <div class="glass-panel p-6 mb-8">
+            <h2 class="text-lg font-bold mb-4 text-gray-700">机票查询 (组合筛选)</h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+                <div><label class="block text-sm text-gray-500 mb-1">出发城市 *</label><input v-model="search.src" type="text" class="w-full border p-2 rounded-lg" placeholder="如: Beijing"></div>
+                <div><label class="block text-sm text-gray-500 mb-1">抵达城市 *</label><input v-model="search.dst" type="text" class="w-full border p-2 rounded-lg" placeholder="如: Shanghai"></div>
+                <div><label class="block text-sm text-gray-500 mb-1">出行日期 *</label><input v-model="search.date" type="date" class="w-full border p-2 rounded-lg"></div>
+                <div><label class="block text-sm text-gray-500 mb-1">航空公司 (选填)</label><input v-model="search.airline" type="text" class="w-full border p-2 rounded-lg" placeholder="如: Air China"></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                <div><label class="block text-sm text-gray-500 mb-1">最早起飞 (选填)</label><input v-model="search.dep_time" type="time" class="w-full border p-2 rounded-lg"></div>
+                <div><label class="block text-sm text-gray-500 mb-1">最晚抵达 (选填)</label><input v-model="search.arr_time" type="time" class="w-full border p-2 rounded-lg"></div>
+            </div>
+            <div class="text-right">
+                <button @click="doSearch" class="bg-blue-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-blue-700 shadow-lg transition transform hover:-translate-y-1">立即搜索</button>
+            </div>
+        </div>
+
+        <div v-if="tickets.length > 0" class="glass-panel overflow-hidden">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-blue-50 text-gray-700">
+                        <th class="p-4 border-b">航班信息</th>
+                        <th class="p-4 border-b">起降时间</th>
+                        <th class="p-4 border-b">机场</th>
+                        <th class="p-4 border-b">经济舱</th>
+                        <th class="p-4 border-b">商务舱</th>
+                        <th class="p-4 border-b">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="t in tickets" :key="t.ticket_id" class="hover:bg-gray-50 border-b">
+                        <td class="p-4 font-bold">{{ t.airline_name }}<br><span class="text-sm text-gray-500">{{ t.flight_number }}</span></td>
+                        <td class="p-4"><div class="text-lg font-bold text-blue-600">{{ t.departure_time.substring(0,5) }}</div><div class="text-sm text-gray-500">至 {{ t.arrival_time.substring(0,5) }}</div></td>
+                        <td class="p-4 text-sm">{{ t.src_airport }}<br>↓<br>{{ t.dst_airport }}</td>
+                        <td class="p-4">￥{{ t.economy_price }}<br><span class="text-xs text-green-600">余票: {{ t.economy_remain }}</span></td>
+                        <td class="p-4">￥{{ t.business_price }}<br><span class="text-xs text-green-600">余票: {{ t.business_remain }}</span></td>
+                        <td class="p-4"><button @click="openBookModal(t)" class="bg-orange-500 text-white px-4 py-2 rounded shadow hover:bg-orange-600">预订</button></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div v-else-if="searched" class="text-center p-8 text-gray-500">没有找到符合条件的航班，请更换条件重试。</div>
+    </div>
+
+    <div v-show="currentTab === 'orders'" class="glass-panel overflow-hidden">
+        <div class="p-6 bg-white border-b"><h2 class="text-xl font-bold">我的行程订单</h2></div>
+        <table class="w-full text-left">
+            <thead>
+                <tr class="bg-gray-50"><th class="p-4">乘机人</th><th class="p-4">航班</th><th class="p-4">出发日期</th><th class="p-4">舱位与价格</th><th class="p-4">下单时间</th><th class="p-4">操作</th></tr>
+            </thead>
+            <tbody>
+                <tr v-for="o in orders" :key="o.order_id" class="border-b">
+                    <td class="p-4 font-bold">{{ o.passenger_name }}</td>
+                    <td class="p-4">{{ o.src }} ✈ {{ o.dst }}<br><span class="text-sm text-gray-500">{{ o.flight_number }}</span></td>
+                    <td class="p-4">{{ o.departure_date }}</td>
+                    <td class="p-4 text-orange-600 font-bold">{{ o.cabin_class }}<br>￥{{ o.total_amount }}</td>
+                    <td class="p-4 text-sm text-gray-500">{{ o.booking_time.substring(0, 16) }}</td>
+                    <td class="p-4"><button @click="deleteOrder(o.order_id)" class="text-red-500 hover:underline">退票/删除</button></td>
+                </tr>
+            </tbody>
+        </table>
+        <div v-if="orders.length === 0" class="p-8 text-center text-gray-500">您暂无订单记录。</div>
+    </div>
+
+    <div v-if="showModal" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
+        <div class="bg-white rounded-xl shadow-2xl p-6 w-[500px]">
+            <h3 class="text-xl font-bold mb-4">确认预订信息</h3>
+            <div class="mb-4 p-4 bg-blue-50 rounded text-sm">
+                <p><strong>航班:</strong> {{ selectedTicket.flight_number }} ({{ selectedTicket.src_city }} ✈ {{ selectedTicket.dst_city }})</p>
+                <p><strong>时间:</strong> {{ selectedTicket.departure_date }} {{ selectedTicket.departure_time.substring(0,5) }}</p>
+            </div>
+            
+            <div class="mb-4">
+                <label class="block font-bold mb-2">选择乘机人 (可多选本人及联系人)</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <label v-for="c in contacts" :key="c.contact_id" class="flex items-center p-2 border rounded cursor-pointer hover:bg-gray-50">
+                        <input type="checkbox" :value="c.contact_id" v-model="bookForm.contact_ids" class="mr-2"> {{ c.name }}
+                    </label>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <label class="block font-bold mb-2">选择舱位</label>
+                <select v-model="bookForm.cabin" class="w-full border p-2 rounded">
+                    <option value="Economy">经济舱 (￥{{ selectedTicket.economy_price }})</option>
+                    <option value="Business">商务舱 (￥{{ selectedTicket.business_price }})</option>
+                </select>
+            </div>
+
+            <div class="flex justify-end space-x-3">
+                <button @click="showModal = false" class="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded">取消</button>
+                <button @click="submitBooking" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">确认付款</button>
+            </div>
+        </div>
+    </div>
+
+    {% endraw %}
+</div>
+
+<script>
+const { createApp } = Vue;
+
+createApp({
+    data() {
+        return {
+            isLoggedIn: false,
+            loginUser: '',
+            currentTab: 'search',
+            search: { src: '', dst: '', date: '2026-02-01', airline: '', dep_time: '', arr_time: '' },
+            tickets: [],
+            searched: false,
+            orders: [],
+            contacts: [],
+            showModal: false,
+            selectedTicket: null,
+            bookForm: { contact_ids: [], cabin: 'Economy' }
+        }
+    },
+    methods: {
+        async login() {
+            if(!this.loginUser) return alert('请输入用户名');
+            const res = await axios.post('/api/login', {username: this.loginUser});
+            if(res.data.success) {
+                this.isLoggedIn = true;
+                alert(res.data.msg);
+                this.loadContacts();
+            } else { alert(res.data.msg); }
+        },
+        async logout() { await axios.post('/api/logout'); this.isLoggedIn = false; this.tickets=[]; this.orders=[]; },
+        async loadContacts() {
+            const res = await axios.get('/api/contacts');
+            this.contacts = res.data;
+        },
+        async doSearch() {
+            if(!this.search.src || !this.search.dst || !this.search.date) return alert('请填写必填项(带*)');
+            const params = new URLSearchParams(this.search).toString();
+            const res = await axios.get(`/api/tickets?${params}`);
+            this.tickets = res.data;
+            this.searched = true;
+        },
+        openBookModal(ticket) {
+            if(!this.isLoggedIn) return alert("请先登录！(尝试输入 user_1)");
+            this.selectedTicket = ticket;
+            this.bookForm.contact_ids = []; // reset
+            this.showModal = true;
+        },
+        async submitBooking() {
+            if(this.bookForm.contact_ids.length === 0) return alert("请至少选择一位乘机人");
+            const res = await axios.post('/api/book', {
+                ticket_id: this.selectedTicket.ticket_id,
+                contact_ids: this.bookForm.contact_ids,
+                cabin_class: this.bookForm.cabin
+            });
+            alert(res.data.msg);
+            if(res.data.success) {
+                this.showModal = false;
+                this.doSearch(); // 刷新库存
+            }
+        },
+        async loadOrders() {
+            if(!this.isLoggedIn) return alert("请先登录！");
+            this.currentTab = 'orders';
+            const res = await axios.get('/api/orders');
+            this.orders = res.data;
+        },
+        async deleteOrder(order_id) {
+            if(confirm("确定要取消此订单吗？")) {
+                const res = await axios.delete(`/api/orders/${order_id}`);
+                alert(res.data.msg);
+                this.loadOrders();
+            }
+        }
+    }
+}).mount('#app');
+</script>
+</body>
+</html>

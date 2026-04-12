@@ -1,0 +1,2 @@
+﻿id,name,city,region,iata_code,latitude,longitude,altitude,timezone_offset,timezone_dst,timezone_region
+177,Mackenzie Airport,Mackenzie British Columbia,Canada,,55.304402,-123.132004,2264,-8,A,America/Vancouver
