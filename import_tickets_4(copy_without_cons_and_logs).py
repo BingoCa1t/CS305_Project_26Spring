@@ -189,7 +189,7 @@ def main():
         
     except Exception as e:
         conn.rollback()
-        logger.error(f"导入过程中发生严重错误，已执行全局回滚: {e}")
+        logger.error(f"导入过程中发生严重错误 {e}")
         raise e
     finally:
         conn.close()
